@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Tag - Evolution & Learning</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@700&display=swap');
+        body { margin: 0; overflow: hidden; background-color: #050505; font-family: 'Segoe UI', sans-serif; color: white; }
+        canvas { display: block; }
+
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            text-align: center;
+            pointer-events: none;
+            width: 100%;
+        }
+
+        .stats-container {
+            display: flex;
+            justify-content: center;
+            gap: 40px;
+            margin-bottom: 10px;
+        }
+
+        .stat-card {
+            background: rgba(0,0,0,0.8);
+            padding: 10px 20px;
+            border-radius: 8px;
+            border: 1px solid #333;
+            min-width: 140px;
+        }
+
+        .label { font-size: 0.65rem; color: #888; text-transform: uppercase; letter-spacing: 1px; }
+        .value { font-family: 'Orbitron', sans-serif; font-size: 1.1rem; }
+        
+        #level-banner {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 2rem;
+            color: #fff;
+            text-shadow: 0 0 15px rgba(255,255,255,0.4);
+            margin-bottom: 5px;
+        }
+
+        #controls {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 15px;
+        }
+
+        button {
+            background: #111;
+            color: #fff;
+            border: 1px solid #444;
+            padding: 10px 20px;
+            cursor: pointer;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.7rem;
+            transition: 0.3s;
+        }
+
+        button:hover { background: #333; border-color: #666; }
+        button.active { background: #ef4444; border-color: #ff6b6b; }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <div id="ui">
+        <div id="level-banner">LEVEL 1</div>
+        <div class="stats-container">
+            <div class="stat-card">
+                <div class="label">Red Brain</div>
+                <div id="red-gait" class="value" style="color: #ef4444;">Learning...</div>
+            </div>
+            <div class="stat-card" style="background: #000; border: 2px solid #555;">
+                <div class="label">Gen</div>
+                <div id="gen-count" class="value">1</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">Blue Brain</div>
+                <div id="blue-gait" class="value" style="color: #3b82f6;">Learning...</div>
+            </div>
+        </div>
+        <div id="timer" style="font-size: 1rem; color: #aaa;">Time Left: 10.0s</div>
+    </div>
+
+    <div id="controls">
+        <button id="btn-1x" class="active">Real Time</button>
+        <button id="btn-10x">Training x15</button>
+        <button id="btn-50x">Ultra x60</button>
+    </div>
+
+<script>
+/** * AI TAG - Evolution Logic Updates (Log Removed) */
+
+const ARENA = 70;
+const AGENT_SIZE = 3;
+let obstacles = [];
+let generation = 1;
+let simSpeed = 1;
+let currentLevel = 1;
+
+// --- Three.js Init ---
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1000);
+camera.position.set(0, 110, 140);
+camera.lookAt(0, -25, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+const sun = new THREE.DirectionalLight(0xffffff, 0.8);
+sun.position.set(50, 100, 50);
+sun.castShadow = true;
+scene.add(sun);
+
+// Floor
+const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(ARENA * 4, ARENA * 4),
+    new THREE.MeshStandardMaterial({ color: 0x0a0a0a })
+);
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+const grid = new THREE.GridHelper(ARENA * 2, 20, 0x444444, 0x222222);
+grid.position.y = 0.1;
+scene.add(grid);
+
+// --- Level Design ---
+function clearLevel() {
+    obstacles.forEach(o => scene.remove(o.mesh));
+    obstacles = [];
+}
+
+function addObstacle(x, z, w, d, h = 10) {
+    const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshStandardMaterial({ color: 0x222222 })
+    );
+    mesh.position.set(x, h/2, z);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    scene.add(mesh);
+    obstacles.push({ mesh, x, z, w, d });
+}
+
+function loadLevel(lvl) {
+    clearLevel();
+    currentLevel = lvl;
+    document.getElementById('level-banner').innerText = `LEVEL ${lvl}`;
+    if (lvl === 1) {
+        // Empty arena for early learning
+    } else if (lvl === 2) {
+        addObstacle(30, 30, 10, 10); addObstacle(-30, 30, 10, 10);
+        addObstacle(30, -30, 10, 10); addObstacle(-30, -30, 10, 10);
+    } else if (lvl === 3) {
+        addObstacle(0, 0, 50, 5); addObstacle(0, 0, 5, 50);
+    } else {
+        for(let i=0; i<8; i++) {
+            addObstacle((Math.random()-0.5)*90, (Math.random()-0.5)*90, 8, 8);
+        }
+    }
+}
+
+// --- Agent Logic with Procedural Legs ---
+class Agent {
+    constructor(color, isTagger) {
+        this.isTagger = isTagger;
+        this.color = color;
+        this.group = new THREE.Group();
+        
+        // Torso
+        this.body = new THREE.Mesh(
+            new THREE.BoxGeometry(AGENT_SIZE, AGENT_SIZE, AGENT_SIZE),
+            new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.3 })
+        );
+        this.body.position.y = 4.5;
+        this.body.castShadow = true;
+        this.group.add(this.body);
+
+        // Legs
+        const legGeo = new THREE.BoxGeometry(1.2, 3.5, 1.2);
+        const legMat = new THREE.MeshStandardMaterial({ color: color, roughness: 0.7 });
+        this.leftLeg = new THREE.Mesh(legGeo, legMat);
+        this.rightLeg = new THREE.Mesh(legGeo, legMat);
+        this.leftLeg.position.set(-1.1, 1.75, 0);
+        this.rightLeg.position.set(1.1, 1.75, 0);
+        this.leftLeg.castShadow = true;
+        this.rightLeg.castShadow = true;
+        this.group.add(this.leftLeg);
+        this.group.add(this.rightLeg);
+        scene.add(this.group);
+
+        this.pos = new THREE.Vector3();
+        this.vel = new THREE.Vector3();
+        this.walkCycle = 0;
+        
+        // Genetic Traits
+        this.traits = {
+            speed: isTagger ? 25 : 22,
+            aggression: isTagger ? 0.05 : 0, 
+            avoidance: isTagger ? 0 : 0.4,
+            strideFreq: 2.0 + Math.random() * 4, 
+            strideHeight: 0.5 + Math.random() * 1.5,
+            curiosity: 0.8
+        };
+        this.bestTraits = { ...this.traits };
+        this.bestFitness = isTagger ? Infinity : 0;
+    }
+
+    reset(p) {
+        this.pos.copy(p);
+        this.vel.set(0,0,0);
+        this.group.position.copy(this.pos);
+        this.walkCycle = 0;
+    }
+
+    update(dt, opponent) {
+        let desiredDir = new THREE.Vector3();
+        
+        // Curiosity
+        let time = Date.now() * 0.002;
+        let wander = new THREE.Vector3(Math.cos(time + (this.isTagger?0:5)), 0, Math.sin(time + (this.isTagger?0:5)));
+        desiredDir.add(wander.multiplyScalar(this.traits.curiosity));
+
+        // Interaction
+        let toOpp = new THREE.Vector3().subVectors(opponent.pos, this.pos);
+        let dist = toOpp.length();
+        toOpp.normalize();
+
+        if (this.isTagger) {
+            desiredDir.add(toOpp.multiplyScalar(this.traits.aggression * 4));
+        } else {
+            let fear = (200 / Math.max(10, dist)) * this.traits.avoidance;
+            desiredDir.add(toOpp.multiplyScalar(-fear));
+        }
+
+        // Environment
+        const margin = 12;
+        if (Math.abs(this.pos.x) > ARENA - margin) desiredDir.x += (this.pos.x > 0 ? -5 : 5);
+        if (Math.abs(this.pos.z) > ARENA - margin) desiredDir.z += (this.pos.z > 0 ? -5 : 5);
+        
+        obstacles.forEach(obs => {
+            let toObs = new THREE.Vector3().subVectors(this.pos, new THREE.Vector3(obs.x, 0, obs.z));
+            let d = toObs.length();
+            let threshold = (obs.w + obs.d) / 2 + 8;
+            if (d < threshold) desiredDir.add(toObs.normalize().multiplyScalar(10 * (1 - d/threshold)));
+        });
+
+        desiredDir.y = 0;
+        desiredDir.normalize();
+        
+        let targetVel = desiredDir.multiplyScalar(this.traits.speed);
+        this.vel.lerp(targetVel, 0.1); 
+        this.pos.addScaledVector(this.vel, dt);
+        
+        this.collisionCheck();
+        this.animateWalking(dt);
+        
+        this.group.position.copy(this.pos);
+        
+        if (this.vel.length() > 0.5) {
+            let targetRot = Math.atan2(this.vel.x, this.vel.z);
+            let diff = targetRot - this.group.rotation.y;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            this.group.rotation.y += diff * 0.15;
+        }
+    }
+
+    animateWalking(dt) {
+        const speed = this.vel.length();
+        if (speed > 0.1) {
+            this.walkCycle += dt * speed * this.traits.strideFreq * 0.25;
+            const swing = Math.sin(this.walkCycle) * 0.8;
+            const lift = Math.abs(Math.cos(this.walkCycle)) * this.traits.strideHeight;
+            this.leftLeg.rotation.x = swing;
+            this.leftLeg.position.y = 1.75 + (swing > 0 ? lift : 0);
+            this.rightLeg.rotation.x = -swing;
+            this.rightLeg.position.y = 1.75 + (swing < 0 ? lift : 0);
+            this.body.position.y = 4.5 + Math.abs(Math.sin(this.walkCycle * 2)) * 0.4;
+            this.body.rotation.z = Math.sin(this.walkCycle) * 0.15;
+        } else {
+            this.leftLeg.rotation.x = 0; this.rightLeg.rotation.x = 0;
+            this.leftLeg.position.y = 1.75; this.rightLeg.position.y = 1.75;
+            this.body.position.y = 4.5; this.body.rotation.z = 0;
+        }
+    }
+
+    collisionCheck() {
+        const b = ARENA - AGENT_SIZE/2;
+        if (Math.abs(this.pos.x) > b) { this.pos.x = Math.sign(this.pos.x)*b; this.vel.x *= -0.3; }
+        if (Math.abs(this.pos.z) > b) { this.pos.z = Math.sign(this.pos.z)*b; this.vel.z *= -0.3; }
+        obstacles.forEach(obs => {
+            const hW = obs.w/2 + 2; const hD = obs.d/2 + 2;
+            if (Math.abs(this.pos.x - obs.x) < hW && Math.abs(this.pos.z - obs.z) < hD) {
+                if (Math.abs(this.pos.x - obs.x)/hW > Math.abs(this.pos.z - obs.z)/hD) this.pos.x = obs.x + Math.sign(this.pos.x-obs.x)*hW;
+                else this.pos.z = obs.z + Math.sign(this.pos.z-obs.z)*hD;
+            }
+        });
+    }
+
+    mutate() {
+        let magnitude = Math.max(0.05, 0.4 * Math.exp(-generation / 200));
+        Object.keys(this.traits).forEach(k => {
+            let mScale = magnitude;
+            if (k === 'speed') mScale *= 15;
+            if (k === 'strideFreq') mScale *= 2;
+            this.traits[k] = Math.max(0.1, this.bestTraits[k] + (Math.random() - 0.5) * mScale);
+        });
+        this.traits.speed = Math.min(this.traits.speed, 50);
+    }
+}
+
+const red = new Agent(0xef4444, true);
+const blue = new Agent(0x3b82f6, false);
+
+let timeLeft = 10;
+function nextGen() {
+    generation++;
+    if (generation % 60 === 0) loadLevel(currentLevel + 1);
+    
+    if (timeLeft > 0) { // Blue Success
+        if (timeLeft > blue.bestFitness) { 
+            blue.bestFitness = timeLeft; 
+            blue.bestTraits = { ...blue.traits }; 
+        }
+        red.bestTraits.aggression += 0.05;
+        red.bestTraits.curiosity *= 0.95;
+    } else { // Red Success
+        const score = 10 - timeLeft;
+        if (score < red.bestFitness) { 
+            red.bestFitness = score; 
+            red.bestTraits = { ...red.traits }; 
+        }
+        blue.bestTraits.avoidance += 0.05;
+        blue.bestTraits.curiosity *= 0.95;
+    }
+    
+    red.mutate(); blue.mutate();
+    
+    const side = (Math.random() > 0.5 ? 1 : -1) * 55;
+    red.reset(new THREE.Vector3(side, 0, side));
+    blue.reset(new THREE.Vector3(-side, 0, -side));
+    timeLeft = 10;
+
+    const getBrainState = (t) => {
+        if (t.curiosity > 0.6) return "Wandering";
+        if (t.speed > 40) return "Sprinting";
+        return "Tactical";
+    };
+    document.getElementById('red-gait').innerText = getBrainState(red.traits);
+    document.getElementById('blue-gait').innerText = getBrainState(blue.traits);
+}
+
+let last = performance.now();
+function animate() {
+    requestAnimationFrame(animate);
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+
+    for (let s = 0; s < simSpeed; s++) {
+        const step = 0.016;
+        red.update(step, blue);
+        blue.update(step, red);
+        timeLeft -= step;
+        if (red.pos.distanceTo(blue.pos) < AGENT_SIZE + 1.2) { timeLeft = -1; nextGen(); break; }
+        if (timeLeft <= 0) { nextGen(); break; }
+    }
+
+    document.getElementById('gen-count').innerText = generation;
+    document.getElementById('timer').innerText = `Time Left: ${Math.max(0, timeLeft).toFixed(1)}s`;
+    renderer.render(scene, camera);
+}
+
+const setSim = (s, id) => { 
+    simSpeed = s; 
+    document.querySelectorAll('button').forEach(b => b.classList.remove('active')); 
+    document.getElementById(id).classList.add('active'); 
+};
+document.getElementById('btn-1x').onclick = () => setSim(1, 'btn-1x');
+document.getElementById('btn-10x').onclick = () => setSim(15, 'btn-10x');
+document.getElementById('btn-50x').onclick = () => setSim(60, 'btn-50x');
+
+loadLevel(1); nextGen(); animate();
+window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+</script>
+</body>
+</html>
